@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartCare Hospital Booking System</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+body{background:linear-gradient(135deg,#eef2ff,#f0fdfa);min-height:100vh}
+header{background:linear-gradient(135deg,#2563eb,#06b6d4);color:white;padding:20px;text-align:center;font-size:28px;font-weight:600;letter-spacing:1px;box-shadow:0 4px 12px rgba(0,0,0,0.15)}
+.container{width:95%;max-width:1200px;margin:30px auto}
+.dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:20px;margin-bottom:25px}
+.stat-card{background:white;padding:20px;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,0.08);text-align:center}
+.stat-number{font-size:28px;font-weight:bold;color:#2563eb}
+.card{background:white;padding:25px;border-radius:14px;box-shadow:0 8px 25px rgba(0,0,0,0.08);margin-bottom:25px}
+.card h2{margin-bottom:15px;color:#1f2937}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+input,select{padding:10px;border-radius:8px;border:1px solid #d1d5db}
+button{padding:11px;border:none;border-radius:8px;cursor:pointer;font-weight:600}
+.primary-btn{background:linear-gradient(135deg,#2563eb,#06b6d4);color:white}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px;text-align:left;border-bottom:1px solid #eee}
+th{background:#2563eb;color:white}
+.status{padding:5px 10px;border-radius:20px;font-size:12px;font-weight:600}
+.confirmed{background:#dcfce7;color:#166534}
+.action-btn{padding:6px 10px;margin-right:5px;border-radius:6px;color:white;font-size:12px}
+.edit{background:#f59e0b}
+.delete{background:#ef4444}
+.search-box{margin-bottom:10px}
+.toast{position:fixed;top:20px;right:20px;background:#22c55e;color:white;padding:12px 20px;border-radius:8px;display:none;box-shadow:0 5px 15px rgba(0,0,0,0.2)}
+.error{background:#ef4444}
+.file-link{color:#2563eb;text-decoration:underline;cursor:pointer}
+</style>
+</head>
+
+<body>
+<header>🏥 SmartCare Hospital Appointment System</header>
+
+<div class="container">
+
+<div class="dashboard">
+<div class="stat-card"><div class="stat-number" id="totalAppointments">0</div><div>Total Appointments</div></div>
+<div class="stat-card"><div class="stat-number" id="todayAppointments">0</div><div>Today's Appointments</div></div>
+</div>
+
+<div class="card">
+<h2>Book New Appointment</h2>
+<form id="bookingForm" class="form-grid">
+<input type="text" id="name" placeholder="Patient Name" required>
+<input type="number" id="age" placeholder="Age" required>
+
+<select id="doctor" required>
+<option value="">Select Doctor</option>
+<option>Dr. Sharma - Cardiologist</option>
+<option>Dr. Patel - Dentist</option>
+<option>Dr. Khan - Neurologist</option>
+<option>Dr. Mehta - General Physician</option>
+</select>
+
+<input type="date" id="date" required>
+<select id="time" required></select>
+
+<input type="file" id="report" accept="application/pdf" required>
+
+<button type="submit" class="primary-btn">Book Appointment</button>
+</form>
+</div>
+
+<div class="card">
+<h2>Appointments</h2>
+<input class="search-box" type="text" id="search" placeholder="Search patient name...">
+<table>
+<thead>
+<tr>
+<th>Patient</th>
+<th>Age</th>
+<th>Doctor</th>
+<th>Date</th>
+<th>Time</th>
+<th>Previous Report</th>
+<th>Status</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="tableBody"></tbody>
+</table>
+</div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const form=document.getElementById('bookingForm')
+const nameInput=document.getElementById('name')
+const ageInput=document.getElementById('age')
+const doctorInput=document.getElementById('doctor')
+const dateInput=document.getElementById('date')
+const timeInput=document.getElementById('time')
+const reportInput=document.getElementById('report')
+
+const table=document.getElementById('tableBody')
+const toast=document.getElementById('toast')
+const search=document.getElementById('search')
+
+let appointments=JSON.parse(localStorage.getItem('appointments'))||[]
+let editIndex=null
+
+/* ================= TIME SLOTS ================= */
+function generateTimeSlots(){
+    timeInput.innerHTML='<option value="">Select Time</option>'
+    for(let t=8*60;t<21*60;t+=30){
+        const h=Math.floor(t/60)
+        const m=t%60
+        const hh=h.toString().padStart(2,'0')
+        const mm=m.toString().padStart(2,'0')
+        timeInput.innerHTML+=`<option value="${hh}:${mm}">${hh}:${mm}</option>`
+    }
+}
+generateTimeSlots()
+
+/* ================= SUNDAY CLOSED ================= */
+dateInput.addEventListener('change',()=>{
+    const d=new Date(dateInput.value)
+    if(d.getDay()===0){
+        showToast('Hospital closed on Sunday',true)
+        dateInput.value=''
+    }
+})
+
+/* ================= TOAST ================= */
+function showToast(msg,isError=false){
+    toast.innerText=msg
+    toast.style.display='block'
+    toast.className=isError?'toast error':'toast'
+    setTimeout(()=>toast.style.display='none',2500)
+}
+
+function save(){localStorage.setItem('appointments',JSON.stringify(appointments))}
+
+function updateStats(){
+    totalAppointments.innerText=appointments.length
+    const today=new Date().toISOString().split('T')[0]
+    todayAppointments.innerText=appointments.filter(a=>a.date===today).length
+}
+
+/* ================= OPEN PDF FIX ================= */
+function openPDF(index){
+    const dataUrl=appointments[index].report
+    if(!dataUrl){showToast('No file found',true);return}
+
+    const win=window.open()
+    if(!win){
+        showToast('Popup blocked. Allow popups.',true)
+        return
+    }
+
+    win.document.write(`
+        <title>Patient Report</title>
+        <iframe src="${dataUrl}" style="width:100%;height:100vh;border:none;"></iframe>
+    `)
+}
+
+/* ================= RENDER ================= */
+function render(list=appointments){
+    table.innerHTML=''
+    list.forEach((a,i)=>{
+        table.innerHTML+=`<tr>
+        <td>${a.name}</td>
+        <td>${a.age}</td>
+        <td>${a.doctor}</td>
+        <td>${a.date}</td>
+        <td>${a.time}</td>
+        <td><span class="file-link" onclick="openPDF(${i})">View PDF</span></td>
+        <td><span class="status confirmed">Confirmed</span></td>
+        <td>
+        <button class="action-btn edit" onclick="editAppointment(${i})">Edit</button>
+        <button class="action-btn delete" onclick="deleteAppointment(${i})">Delete</button>
+        </td></tr>`
+    })
+    updateStats()
+}
+
+function deleteAppointment(i){appointments.splice(i,1);save();render();showToast('Deleted')}
+
+function editAppointment(i){
+    const a=appointments[i]
+    nameInput.value=a.name
+    ageInput.value=a.age
+    doctorInput.value=a.doctor
+    dateInput.value=a.date
+    timeInput.value=a.time
+    editIndex=i
+}
+
+/* ================= SLOT CHECK ================= */
+function isSlotBooked(date,time,ignoreIndex=null){
+    return appointments.some((a,i)=>i!==ignoreIndex && a.date===date && a.time===time)
+}
+
+/* ================= SUBMIT ================= */
+form.addEventListener('submit',e=>{
+    e.preventDefault()
+
+    const name=nameInput.value.trim()
+    const age=ageInput.value
+    const doctor=doctorInput.value
+    const date=dateInput.value
+    const time=timeInput.value
+    const file=reportInput.files[0]
+
+    if(!name||!age||!doctor||!date||!time){
+        showToast('Fill all fields',true)
+        return
+    }
+
+    if(!file && editIndex===null){
+        showToast('Upload previous appointment PDF',true)
+        return
+    }
+
+    if(isSlotBooked(date,time,editIndex)){
+        showToast('Slot already booked',true)
+        return
+    }
+
+    function store(fileData){
+        const data={name,age,doctor,date,time,report:fileData}
+        if(editIndex!==null){appointments[editIndex]=data;editIndex=null;showToast('Updated')}
+        else{appointments.push(data);showToast('Booked Successfully')}
+        save();render();form.reset()
+    }
+
+    if(file){
+        if(file.type!=='application/pdf'){showToast('Only PDF allowed',true);return}
+        const reader=new FileReader()
+        reader.onload=()=>store(reader.result)
+        reader.readAsDataURL(file)
+    }else{
+        store(appointments[editIndex].report)
+    }
+})
+
+/* ================= SEARCH ================= */
+search.addEventListener('input',()=>{
+    const text=search.value.toLowerCase()
+    render(appointments.filter(a=>a.name.toLowerCase().includes(text)))
+})
+
+render()
+</script>
+
+</body>
+</html>
